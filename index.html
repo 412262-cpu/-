@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<title>學霸戰略：精確章節排程系統</title>
+<style>
+:root { --primary: #6c5ce7; --success: #00b894; --bg: #f4f7f6; --card: #ffffff; --accent: #ff7675; }
+body { font-family: "PingFang TC", "Microsoft JhengHei", sans-serif; background: var(--bg); padding: 20px; display: flex; flex-direction: column; align-items: center; }
+.container { max-width: 850px; width: 100%; }
+.card { background: var(--card); border-radius: 20px; padding: 25px; box-shadow: 0 10px 30px rgba(0,0,0,0.05); margin-bottom: 20px; }
+h3 { color: var(--primary); border-left: 5px solid var(--primary); padding-left: 10px; margin: 0 0 15px 0; }
+
+/* 頁面顏色自訂 */
+.theme-panel { margin-bottom: 15px; display: flex; align-items: center; gap: 10px; font-size: 0.9em; }
+
+/* 任務表格 */
+.task-table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+.task-table th { background: #f8f9fa; padding: 12px; text-align: left; border-bottom: 2px solid var(--primary); }
+.task-table td { padding: 15px; border-bottom: 1px solid #eee; vertical-align: top; }
+
+/* 章節標籤 */
+.chapter-box { background: #f0edff; color: #5d4fcf; padding: 4px 8px; border-radius: 5px; font-size: 0.85em; display: inline-block; margin: 2px; font-weight: bold; }
+.hot-tip { color: var(--accent); font-size: 0.8em; margin-top: 5px; display: block; }
+.trend-info { background: #fff9db; padding: 8px; border-radius: 8px; font-size: 0.8em; margin-top: 8px; border-left: 3px solid #f1c40f; }
+
+.btn-main { background: var(--primary); color: white; padding: 12px; border: none; border-radius: 10px; cursor: pointer; width: 100%; font-weight: bold; font-size: 1.1em; }
+input { padding: 12px; border: 1px solid #ddd; border-radius: 10px; width: 100%; margin-bottom: 10px; box-sizing: border-box; }
+</style>
+</head>
+<body>
+
+<div class="container">
+<div class="card">
+<div class="theme-panel">
+🎨 氛圍切換：
+<button onclick="document.body.style.background='#f4f7f6'" style="cursor:pointer">預設</button>
+<button onclick="document.body.style.background='#e8f5e9'" style="cursor:pointer">護眼綠</button>
+<button onclick="document.body.style.background='#2d3436'; document.body.style.color='white';" style="cursor:pointer">深色</button>
+</div>
+<h3>📅 學測精確章節排程</h3>
+<p style="font-size: 0.85em; color: #666;">支援科目：國文、數學、英文、物理、化學、生物</p>
+<input type="number" id="daysInput" placeholder="距離學測天數 (例如: 7)">
+<input type="text" id="subsInput" placeholder="輸入你想讀的科目 (例如: 數學, 物理)">
+<button class="btn-main" onclick="generatePerfectSchedule()">⚡ 生成每日具體清單</button>
+</div>
+
+<div id="resultCard" class="card" style="display:none;">
+<h3>📋 每日具體任務清單</h3>
+<div id="scheduleOutput"></div>
+</div>
+</div>
+
+<script>
+// 1. 建立真實的學測章節資料庫
+const chapterDB = {
+"數學": ["數與式", "直線與圓", "多項式函數", "指數與對數", "數列與級數", "排列組合", "機率", "數據分析", "三角函數", "平面向量", "空間向量", "矩陣"],
+"國文": ["古文15: 燭之武退秦師", "古文15: 諫逐客書", "古文15: 出師表", "古文15: 桃花源記", "古文15: 鴻門宴", "字音字形專題", "成語與修辭", "新詩與現代文學", "文言文閱讀素養", "混合題型練習"],
+"英文": ["核心單字 L3-4", "核心單字 L5", "關係代名詞子句", "分詞構句與假設語氣", "介系詞與慣用語", "篇章結構技巧", "閱讀測驗練習", "英文作文: 描述句型", "英文作文: 議論句型"],
+"物理": ["科學的態度與方法", "物體的運動", "物質的組成與交互作用", "電磁現象", "能量", "量子現象"],
+"化學": ["物質的分類與組成", "原子結構與週期表", "化學反應與化學計量", "溶液中的反應", "生活化學與環境"],
+"生物": ["細胞的構造與功能", "細胞的能量", "遺傳", "演化", "生物多樣性"]
+};
+
+const trendTips = {
+"數學": "🔥 趨勢：三角函數與向量是混合題大本營，務必畫圖！",
+"國文": "🔥 趨勢：跨文本閱讀（兩篇文章比較）是近年熱點。",
+"物理": "🔥 趨勢：能量守恆與量子物理是高分關鍵，觀念要通。",
+"英文": "🔥 趨勢：作文重視「解決問題」的論述能力。"
+};
+
+function generatePerfectSchedule() {
+const days = parseInt(document.getElementById('daysInput').value);
+const subList = document.getElementById('subsInput').value.split(',').map(s => s.trim());
+if (!days || !subList[0]) { alert("請填寫天數與科目！"); return; }
+
+let html = `<table class="task-table"><tr><th width="15%">日期</th><th>具體章節與戰略建議</th></tr>`;
+
+for (let d = 1; d <= days; d++) {
+let dayContent = "";
+
+subList.forEach(subName => {
+const chapters = chapterDB[subName];
+if (chapters) {
+// 計算今天該讀哪幾個章節
+const perDay = chapters.length / days;
+const start = Math.floor((d - 1) * perDay);
+const end = Math.floor(d * perDay);
+const todaysChapters = chapters.slice(start, end);
+
+if (todaysChapters.length > 0) {
+dayContent += `<div><b>【${subName}】</b><br>`;
+todaysChapters.forEach(ch => {
+dayContent += `<span class="chapter-box">${ch}</span> `;
+});
+dayContent += `</div>`;
+}
+}
+});
+
+// 加入趨勢提示（第一天或最後一天加強提醒）
+let tipHtml = "";
+subList.forEach(s => {
+if(trendTips[s] && d === 1) tipHtml += `<div class="trend-info">${trendTips[s]}</div>`;
+});
+
+if (dayContent === "") dayContent = "<span style='color:#888'>🏁 總複習、錯題回顧、模擬考題</span>";
+
+html += `<tr>
+<td><b>第 ${d} 天</b></td>
+<td>${dayContent}${tipHtml}</td>
+</tr>`;
+}
+
+document.getElementById('resultCard').style.display = "block";
+document.getElementById('scheduleOutput').innerHTML = html + "</table>";
+}
+</script>
+</body>
+</html>
